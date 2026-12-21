@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { GameBoardSvg } from '@/components/GameBoardSvg';
 import { Icon } from '@/components/Icon';
+import { PlayingCard } from '@/components/PlayingCard';
 import { RulesModal } from '@/components/RulesModal';
 import { ThemePicker } from '@/components/ThemePicker';
 import {
@@ -221,23 +222,41 @@ export function GameView({
         </div>
       )}
 
-      {/* Story objective strip */}
-      {storyLevel && (
-        <div
-          className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
-          style={{
-            backgroundColor: theme.colors.surfaceMuted,
-            borderColor: theme.colors.border,
-            color: theme.colors.textPrimary,
-          }}
-        >
-          <Icon name="flag" size={15} />
-          <span className="font-semibold">{storyLevel.title} :</span>
-          <span className="truncate" style={{ color: theme.colors.textSecondary }}>
-            {storyLevel.objectiveByTheme[room.theme]}
+      {/* Mission Objective Progress Strip */}
+      <div
+        className="rounded-xl border px-3 py-2 text-xs"
+        style={{
+          backgroundColor: theme.colors.surfaceMuted,
+          borderColor: theme.colors.border,
+          color: theme.colors.textPrimary,
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Icon name="flag" size={15} className="shrink-0" />
+            <span className="font-bold truncate">
+              {storyLevel
+                ? storyLevel.objectiveByTheme[room.theme]
+                : `Objectif : tenir ${room.maxTurns} tours (max ${room.maxFailedNodes - 1} pannes)`}
+            </span>
+          </div>
+          <span className="shrink-0 font-mono text-[11px] font-bold" style={{ color: theme.colors.textSecondary }}>
+            {Math.max(0, room.maxTurns - room.turn + 1)} restant(s)
           </span>
         </div>
-      )}
+        <div
+          className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: theme.colors.border }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${Math.min(100, Math.round((room.turn / room.maxTurns) * 100))}%`,
+              backgroundColor: theme.colors.accent,
+            }}
+          />
+        </div>
+      </div>
 
       {/* Upcoming Crisis Alerts Strip */}
       <div
@@ -357,45 +376,18 @@ export function GameView({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {(viewingPlayer?.hand ?? []).map((card) => {
-            const copy = theme.cards[card.type];
-            const isSelected = selectedCardId === card.id;
-            return (
-              <button
-                key={card.id}
-                type="button"
-                disabled={!isMyTurn}
-                onClick={() => handleSelectCard(card)}
-                className="flex flex-col justify-between rounded-xl border p-2.5 text-left transition-all disabled:opacity-55"
-                style={{
-                  borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                  backgroundColor: isSelected ? theme.colors.accentBg : theme.colors.surfaceMuted,
-                  color: isSelected ? theme.colors.accentText : theme.colors.textPrimary,
-                  transform: isSelected ? 'translateY(-2px)' : undefined,
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
-                    style={{
-                      backgroundColor: isSelected ? theme.colors.accent : theme.colors.surfaceBg,
-                      color: isSelected ? '#ffffff' : theme.colors.textPrimary,
-                    }}
-                  >
-                    <Icon name={copy.icon} size={16} />
-                  </span>
-                  {isSelected && <Icon name="radio_button_checked" size={14} />}
-                </div>
-                <div className="mt-2">
-                  <div className="text-xs font-bold leading-tight">{copy.name}</div>
-                  <div className="mt-0.5 text-[10px] leading-tight opacity-80">
-                    {copy.shortDesc}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-3 gap-2 pt-2">
+          {(viewingPlayer?.hand ?? []).map((card, idx) => (
+            <PlayingCard
+              key={card.id}
+              card={card}
+              themeId={room.theme}
+              fanIndex={idx}
+              selected={selectedCardId === card.id}
+              disabled={!isMyTurn}
+              onClick={() => handleSelectCard(card)}
+            />
+          ))}
         </div>
       </section>
 
