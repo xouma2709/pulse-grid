@@ -1,4 +1,5 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
+import { Auth, getAuth } from 'firebase/auth';
 import { Database, getDatabase } from 'firebase/database';
 
 const firebaseConfig = {
@@ -19,18 +20,31 @@ export function isFirebaseConfigured(): boolean {
 
 let cachedApp: FirebaseApp | null = null;
 let cachedDb: Database | null = null;
+let cachedAuth: Auth | null = null;
 
-export function getRealtimeDb(): Database | null {
+function ensureApp(): FirebaseApp | null {
   if (!isFirebaseConfigured()) return null;
-
   if (!cachedApp) {
     const existing = getApps();
     cachedApp = existing.length > 0 ? existing[0] : initializeApp(firebaseConfig);
   }
+  return cachedApp;
+}
 
+export function getRealtimeDb(): Database | null {
+  const app = ensureApp();
+  if (!app) return null;
   if (!cachedDb) {
-    cachedDb = getDatabase(cachedApp);
+    cachedDb = getDatabase(app);
   }
-
   return cachedDb;
+}
+
+export function getFirebaseAuth(): Auth | null {
+  const app = ensureApp();
+  if (!app) return null;
+  if (!cachedAuth) {
+    cachedAuth = getAuth(app);
+  }
+  return cachedAuth;
 }

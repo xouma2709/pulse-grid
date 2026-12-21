@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { GameBoardSvg } from '@/components/GameBoardSvg';
 import { Icon } from '@/components/Icon';
 import { PlayingCard } from '@/components/PlayingCard';
+import { QuickChatBar } from '@/components/QuickChatBar';
 import { RulesModal } from '@/components/RulesModal';
 import { ThemePicker } from '@/components/ThemePicker';
 import {
@@ -30,6 +31,7 @@ interface GameViewProps {
   ) => void;
   onChangeTheme: (theme: ThemeId) => void;
   onSwitchLocalSeat: (playerId: string) => void;
+  onSendChat: (text: string) => void;
 }
 
 export function GameView({
@@ -40,6 +42,7 @@ export function GameView({
   onPlayCard,
   onChangeTheme,
   onSwitchLocalSeat,
+  onSendChat,
 }: GameViewProps) {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [transferSourceId, setTransferSourceId] = useState<string | null>(null);
@@ -390,6 +393,15 @@ export function GameView({
           ))}
         </div>
       </section>
+
+      {/* Team Chat (in Coop rooms) */}
+      {room.players.length > 1 && (
+        <QuickChatBar
+          messages={room.messages ?? []}
+          themeId={room.theme}
+          onSend={onSendChat}
+        />
+      )}
 
       {/* Compact Action Log */}
       <section

@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense, use, useEffect, useState } from 'react';
+import { Suspense, use, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { EndScreenView } from '@/components/EndScreenView';
 import { GameView } from '@/components/GameView';
 import { Icon } from '@/components/Icon';
 import { LobbyView } from '@/components/LobbyView';
 import {
+  addChatMessage,
   performFreeMove,
   playCardAction,
   startGame,
@@ -21,6 +22,14 @@ import {
   saveRoomState,
   subscribeRoom,
 } from '@/lib/realtime';
+import {
+  ensureUserProfile,
+  recordGameOutcome,
+  sendRoomInvite,
+  SocialSnapshot,
+  subscribeAuthUser,
+  subscribeSocialState,
+} from '@/lib/social';
 import { THEMES } from '@/lib/themes';
 import { RoomState, ThemeId } from '@/types/game';
 
@@ -57,6 +66,13 @@ function RoomPageInner({ params }: RoomPageProps) {
   );
   const [joinName, setJoinName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [social, setSocial] = useState<SocialSnapshot>({
+    profile: null,
+    friends: [],
+    incomingRequests: [],
+    invites: [],
+  });
+  const recordedResultRef = useRef<string | null>(null);
 
   const backendMode = getRealtimeBackendMode();
 
@@ -67,6 +83,52 @@ function RoomPageInner({ params }: RoomPageProps) {
     });
     return () => unsubscribe();
   }, [normalizedCode]);
+
+  useEffect(() => {
+    let unsubSocial: (() => void) | null = null;
+    const unsubAuth = subscribeAuthUser((user) => {
+      if (unsubSocial) {
+        unsubSocial();
+        unsubSocial = null;
+      }
+      if (!user) {
+        setSocial({ profile: null, friends: [], incomingRequests: [], invites: [] });
+        return;
+      }
+      void ensureUserProfile(user).then((prof) => {
+        if (prof?.displayName) {
+          setJoinName((prev) => prev || prof.displayName);
+        }
+      });
+      unsubSocial = subscribeSocialState(user.uid, (snap) => {
+        setSocial(snap);
+        if (snap.profile?.displayName) {
+          setJoinName((prev) => prev || snap.profile!.displayName);
+        }
+      });
+    });
+    return () => {
+      unsubAuth();
+      if (unsubSocial) unsubSocial();
+    };
+  }, []);
+
+  // Automatically record stats & Story progress once per finished match
+  useEffect(() => {
+    if (!room) return;
+    if (room.phase === 'won' || room.phase === 'lost') {
+      const outcomeKey = `${room.code}_${room.phase}_${room.turn}_${room.stats.actionsPlayed}`;
+      if (recordedResultRef.current !== outcomeKey) {
+        recordedResultRef.current = outcomeKey;
+        void recordGameOutcome(
+          social.profile?.uid ?? null,
+          room.phase === 'won',
+          room.mode,
+          room.storyLevel
+        );
+      }
+    }
+  }, [room, social.profile?.uid]);
 
   const theme = THEMES[room?.theme ?? 'network'];
 
@@ -87,6 +149,24 @@ function RoomPageInner({ params }: RoomPageProps) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Impossible d’ajouter un joueur.');
     }
+  };
+
+  const handleInviteFriend = async (friendUid: string) => {
+    if (!room || !social.profile) return;
+    setError(null);
+    try {
+      await sendRoomInvite(social.profile, friendUid, room.code, room.theme, room.mode);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invitation impossible.');
+    }
+  };
+
+  const handleSendChat = async (text: string) => {
+    if (!room) return;
+    const me = room.players.find((p) => p.id === localPlayerId) ?? room.players[0];
+    if (!me) return;
+    const updated = addChatMessage(room, me.name, me.color, text);
+    await saveRoomState(updated);
   };
 
   const handleStartGame = async () => {
@@ -221,7 +301,6 @@ function RoomPageInner({ params }: RoomPageProps) {
     localPlayerId && room.players.some((p) => p.id === localPlayerId)
   );
 
-  // If someone opened /room/CODE directly on their phone while the room is in lobby
   if (!isKnownPlayer && room.phase === 'lobby' && room.players.length < 4) {
     return (
       <main
@@ -256,9 +335,7 @@ function RoomPageInner({ params }: RoomPageProps) {
               color: theme.colors.textPrimary,
             }}
           />
-          {error && (
-            <p className="mt-2 text-xs font-semibold text-red-600">{error}</p>
-          )}
+          {error && <p className="mt-2 text-xs font-semibold text-red-600">{error}</p>}
           <button
             type="submit"
             className="mt-3 w-full rounded-xl py-2.5 text-sm font-bold text-white"
@@ -297,6 +374,9 @@ function RoomPageInner({ params }: RoomPageProps) {
           room={room}
           localPlayerId={localPlayerId}
           backendMode={backendMode}
+          friends={social.friends}
+          onInviteFriend={handleInviteFriend}
+          onSendChat={handleSendChat}
           onUpdateSettings={handleUpdateSettings}
           onAddLocalTeammate={handleAddLocalTeammate}
           onStartGame={handleStartGame}
@@ -313,6 +393,7 @@ function RoomPageInner({ params }: RoomPageProps) {
           onPlayCard={handlePlayCard}
           onChangeTheme={handleChangeTheme}
           onSwitchLocalSeat={handleSwitchLocalSeat}
+          onSendChat={handleSendChat}
         />
       )}
 

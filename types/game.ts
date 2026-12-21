@@ -27,6 +27,7 @@ export type Edge = [string, string];
 
 export interface Player {
   id: string;
+  uid?: string;
   name: string;
   color: string;
   nodeId: string;
@@ -44,6 +45,14 @@ export interface LogEntry {
   turn: number;
   type: 'action' | 'alert' | 'cascade' | 'shield' | 'system';
   message: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderName: string;
+  senderColor: string;
+  text: string;
+  createdAt: number;
 }
 
 export interface GameStats {
@@ -70,9 +79,40 @@ export interface RoomState {
   hasMovedThisTurn: boolean;
   upcomingAlerts: Alert[];
   log: LogEntry[];
+  messages: ChatMessage[];
   stats: GameStats;
   rngState: number;
   updatedAt: number;
+}
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  photoURL: string | null;
+  friendCode: string;
+  gamesPlayed: number;
+  wins: number;
+  storyCompletedLevels: number[];
+  online: boolean;
+  lastSeen: number;
+}
+
+export interface FriendRequest {
+  fromUid: string;
+  fromName: string;
+  fromPhoto: string | null;
+  fromFriendCode: string;
+  createdAt: number;
+}
+
+export interface RoomInvite {
+  id: string;
+  roomCode: string;
+  fromUid: string;
+  fromName: string;
+  theme: ThemeId;
+  mode: GameMode;
+  createdAt: number;
 }
 
 export interface DifficultyConfig {

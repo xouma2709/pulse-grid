@@ -2,16 +2,20 @@
 
 import { useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { QuickChatBar } from '@/components/QuickChatBar';
 import { ThemePicker } from '@/components/ThemePicker';
 import { getStoryLevel, STORY_LEVELS } from '@/lib/levels';
-import { DIFFICULTY_LIST, THEMES } from '@/lib/themes';
-import { DifficultyId, GameMode, RoomState, ThemeId } from '@/types/game';
 import { RealtimeBackendMode } from '@/lib/realtime';
+import { DIFFICULTY_LIST, THEMES } from '@/lib/themes';
+import { DifficultyId, GameMode, RoomState, ThemeId, UserProfile } from '@/types/game';
 
 interface LobbyViewProps {
   room: RoomState;
   localPlayerId: string | null;
   backendMode: RealtimeBackendMode;
+  friends: UserProfile[];
+  onInviteFriend: (friendUid: string) => Promise<void>;
+  onSendChat: (text: string) => void;
   onUpdateSettings: (
     patch: Partial<Pick<RoomState, 'mode' | 'storyLevel' | 'difficulty' | 'theme'>>
   ) => void;
@@ -24,17 +28,23 @@ export function LobbyView({
   room,
   localPlayerId,
   backendMode,
+  friends,
+  onInviteFriend,
+  onSendChat,
   onUpdateSettings,
   onAddLocalTeammate,
   onStartGame,
   onLeave,
 }: LobbyViewProps) {
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [invitedUids, setInvitedUids] = useState<string[]>([]);
   const [botName, setBotName] = useState('');
+
   const theme = THEMES[room.theme];
   const localPlayer = room.players.find((p) => p.id === localPlayerId);
   const canConfigure = Boolean(localPlayer?.isHost || backendMode === 'local');
-  const canStart = canConfigure && room.players.length >= 2;
+  const canStart = canConfigure && room.players.length >= 1;
   const activeStory = getStoryLevel(room.storyLevel);
 
   const handleCopyCode = async () => {
@@ -43,8 +53,33 @@ export function LobbyView({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard fallback ignored
+      // ignore
     }
+  };
+
+  const handleShareLink = async () => {
+    const shareUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/room/${room.code}` : '';
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'PulseGrid — Rejoins mon salon',
+          text: `Rejoins ma partie PulseGrid ! Code : ${room.code}`,
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setShared(true);
+      setTimeout(() => setShared(false), 1800);
+    } catch {
+      // ignore cancelled share
+    }
+  };
+
+  const handleInvite = async (friendUid: string) => {
+    await onInviteFriend(friendUid);
+    setInvitedUids((prev) => (prev.includes(friendUid) ? prev : [...prev, friendUid]));
   };
 
   const handleAddLocal = () => {
@@ -55,9 +90,9 @@ export function LobbyView({
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4 pb-8">
-      {/* Header & Room Code */}
+      {/* Header & Room Code + Share Link */}
       <header
-        className="flex items-center justify-between rounded-2xl border p-4"
+        className="flex items-center justify-between gap-2 rounded-2xl border p-4"
         style={{
           backgroundColor: theme.colors.surfaceBg,
           borderColor: theme.colors.border,
@@ -67,17 +102,17 @@ export function LobbyView({
           <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: theme.colors.textSecondary }}>
             <Icon name={backendMode === 'firebase' ? 'wifi' : 'devices'} size={15} />
             <span>
-              {backendMode === 'firebase' ? 'Firebase temps réel' : 'Mode local (multi-onglets / Pass & Play)'}
+              {backendMode === 'firebase' ? 'Firebase temps réel' : 'Mode local'}
             </span>
           </div>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className="text-2xl font-black tracking-[0.2em]" style={{ color: theme.colors.textPrimary }}>
               {room.code}
             </span>
             <button
               type="button"
               onClick={handleCopyCode}
-              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold"
               style={{
                 borderColor: theme.colors.border,
                 backgroundColor: copied ? theme.colors.accentBg : theme.colors.surfaceMuted,
@@ -85,14 +120,27 @@ export function LobbyView({
               }}
             >
               <Icon name={copied ? 'check' : 'content_copy'} size={14} />
-              <span>{copied ? 'Copié' : 'Copier'}</span>
+              <span>{copied ? 'Copié' : 'Code'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShareLink}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold"
+              style={{
+                borderColor: theme.colors.accent,
+                backgroundColor: theme.colors.accentBg,
+                color: theme.colors.accentText,
+              }}
+            >
+              <Icon name={shared ? 'check' : 'share'} size={14} />
+              <span>{shared ? 'Lien copié' : 'Partager'}</span>
             </button>
           </div>
         </div>
         <button
           type="button"
           onClick={onLeave}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
           style={{
             borderColor: theme.colors.border,
             color: theme.colors.textSecondary,
@@ -117,7 +165,7 @@ export function LobbyView({
             <span>Équipe ({room.players.length}/4)</span>
           </div>
           <span className="text-xs" style={{ color: theme.colors.textSecondary }}>
-            2 à 4 joueurs
+            1 joueur (Solo) ou 2–4 (Coop)
           </span>
         </div>
 
@@ -156,9 +204,7 @@ export function LobbyView({
                       Hôte
                     </span>
                   )}
-                  {isMe && (
-                    <span style={{ color: theme.colors.textSecondary }}>Vous</span>
-                  )}
+                  {isMe && <span style={{ color: theme.colors.textSecondary }}>Vous</span>}
                 </div>
               </li>
             );
@@ -197,6 +243,54 @@ export function LobbyView({
         )}
       </section>
 
+      {/* Invite Friends (Google signed-in users) */}
+      {friends.length > 0 && room.players.length < 4 && (
+        <section
+          className="rounded-2xl border p-4"
+          style={{
+            backgroundColor: theme.colors.surfaceBg,
+            borderColor: theme.colors.border,
+          }}
+        >
+          <div className="mb-2.5 flex items-center gap-2 text-sm font-bold">
+            <Icon name="person_add" size={18} />
+            <span>Inviter un ami</span>
+          </div>
+          <ul className="space-y-2">
+            {friends.map((friend) => {
+              const alreadyInvited = invitedUids.includes(friend.uid);
+              const alreadyInRoom = room.players.some((p) => p.uid === friend.uid);
+              return (
+                <li
+                  key={friend.uid}
+                  className="flex items-center justify-between rounded-xl border px-3 py-2"
+                  style={{ borderColor: theme.colors.border }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: friend.online ? '#10b981' : '#a1a1aa' }}
+                    />
+                    <span className="truncate text-xs font-bold">{friend.displayName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={alreadyInvited || alreadyInRoom}
+                    onClick={() => void handleInvite(friend.uid)}
+                    className="rounded-lg px-2.5 py-1 text-xs font-bold text-white disabled:opacity-50"
+                    style={{
+                      backgroundColor: alreadyInRoom || alreadyInvited ? '#0f766e' : theme.colors.accent,
+                    }}
+                  >
+                    {alreadyInRoom ? 'Présent' : alreadyInvited ? 'Invité' : 'Inviter'}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* Mode Selection */}
       <section
         className="rounded-2xl border p-4"
@@ -211,7 +305,7 @@ export function LobbyView({
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5">
-          {(['arcade', 'story'] as GameMode[]).map((mode) => {
+          {(['story', 'arcade'] as GameMode[]).map((mode) => {
             const selected = room.mode === mode;
             return (
               <button
@@ -232,7 +326,7 @@ export function LobbyView({
                 </div>
                 <p className="text-xs opacity-85">
                   {mode === 'arcade'
-                    ? 'Graphe généré aléatoirement à chaque partie'
+                    ? 'Graphe aléatoire à chaque partie'
                     : 'Campagne de 5 scénarios progressifs'}
                 </p>
               </button>
@@ -319,9 +413,6 @@ export function LobbyView({
             );
           })}
         </div>
-        <p className="mt-2 text-xs" style={{ color: theme.colors.textSecondary }}>
-          {DIFFICULTY_LIST.find((d) => d.id === room.difficulty)?.shortDesc}
-        </p>
       </section>
 
       {/* Theme */}
@@ -343,6 +434,9 @@ export function LobbyView({
         />
       </section>
 
+      {/* Lobby Chat */}
+      <QuickChatBar messages={room.messages ?? []} themeId={room.theme} onSend={onSendChat} />
+
       {/* Launch Button */}
       <button
         type="button"
@@ -353,11 +447,11 @@ export function LobbyView({
       >
         <Icon name="play_arrow" size={22} />
         <span>
-          {room.players.length < 2
-            ? 'En attente d’un 2e joueur...'
-            : canConfigure
-              ? 'Lancer la partie'
-              : 'En attente de l’hôte...'}
+          {!canConfigure
+            ? 'En attente de l’hôte...'
+            : room.players.length === 1
+              ? 'Lancer en Solo'
+              : `Lancer à ${room.players.length} joueurs`}
         </span>
       </button>
     </div>

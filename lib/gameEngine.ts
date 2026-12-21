@@ -275,26 +275,39 @@ export function createInitialRoom(
   code: string,
   hostName: string,
   theme: ThemeId = 'network',
-  seed = Date.now()
+  seed = Date.now(),
+  options?: {
+    mode?: 'arcade' | 'story';
+    storyLevel?: number;
+    difficulty?: DifficultyId;
+    uid?: string;
+  }
 ): { room: RoomState; playerId: string } {
   const playerId = `p_${Math.abs(seed).toString(36).slice(0, 6)}_1`;
   const cleanName = hostName.trim().slice(0, 18) || 'Joueur 1';
+  const mode = options?.mode ?? 'arcade';
+  const storyLevel = options?.storyLevel ?? 1;
+  const difficulty = options?.difficulty ?? 'medium';
 
   const room: RoomState = {
     code: code.toUpperCase(),
     phase: 'lobby',
-    mode: 'arcade',
-    storyLevel: 1,
-    difficulty: 'medium',
+    mode,
+    storyLevel,
+    difficulty,
     theme,
     turn: 1,
-    maxTurns: DIFFICULTIES.medium.arcadeMaxTurns,
-    maxFailedNodes: DIFFICULTIES.medium.maxFailedNodes,
+    maxTurns:
+      mode === 'story'
+        ? getStoryLevel(storyLevel).maxTurns
+        : DIFFICULTIES[difficulty].arcadeMaxTurns,
+    maxFailedNodes: DIFFICULTIES[difficulty].maxFailedNodes,
     nodes: [],
     edges: [],
     players: [
       {
         id: playerId,
+        ...(options?.uid ? { uid: options.uid } : {}),
         name: cleanName,
         color: PLAYER_COLORS[0],
         nodeId: 'n0',
@@ -306,6 +319,7 @@ export function createInitialRoom(
     hasMovedThisTurn: false,
     upcomingAlerts: [],
     log: [],
+    messages: [],
     stats: {
       actionsPlayed: 0,
       cascadesTriggered: 0,
@@ -321,7 +335,8 @@ export function createInitialRoom(
 
 export function addPlayerToRoom(
   room: RoomState,
-  playerName: string
+  playerName: string,
+  uid?: string
 ): { room: RoomState; playerId: string } {
   if (room.phase !== 'lobby') {
     throw new Error('La partie a déjà commencé.');
@@ -340,6 +355,7 @@ export function addPlayerToRoom(
       ...room.players,
       {
         id: playerId,
+        ...(uid ? { uid } : {}),
         name: cleanName,
         color: PLAYER_COLORS[index % PLAYER_COLORS.length],
         nodeId: 'n0',
@@ -351,6 +367,28 @@ export function addPlayerToRoom(
   };
 
   return { room: nextRoom, playerId };
+}
+
+export function addChatMessage(
+  room: RoomState,
+  senderName: string,
+  senderColor: string,
+  text: string
+): RoomState {
+  const clean = text.trim().slice(0, 140);
+  if (!clean) return room;
+  const entry = {
+    id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    senderName,
+    senderColor,
+    text: clean,
+    createdAt: Date.now(),
+  };
+  return {
+    ...room,
+    messages: [...(room.messages ?? []), entry].slice(-30),
+    updatedAt: Date.now(),
+  };
 }
 
 export function updateRoomSettings(
@@ -374,8 +412,8 @@ export function updateRoomSettings(
 }
 
 export function startGame(room: RoomState, freshSeed?: number): RoomState {
-  if (room.players.length < 2) {
-    throw new Error('Il faut au moins 2 joueurs pour lancer la partie.');
+  if (room.players.length < 1) {
+    throw new Error('Il faut au moins 1 joueur pour lancer la partie.');
   }
 
   let rng = (freshSeed ?? room.rngState ?? Date.now()) | 0;

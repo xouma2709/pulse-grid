@@ -4,8 +4,9 @@ import {
   addPlayerToRoom,
   createInitialRoom,
   generateRoomCode,
+  startGame,
 } from '@/lib/gameEngine';
-import { RoomState, ThemeId } from '@/types/game';
+import { DifficultyId, GameMode, RoomState, ThemeId } from '@/types/game';
 
 const LOCAL_ROOM_PREFIX = 'pulsegrid_room_';
 const LOCAL_PLAYER_PREFIX = 'pulsegrid_player_';
@@ -35,6 +36,7 @@ function normalizeRoomState(raw: RoomState | null | undefined): RoomState | null
       : [],
     upcomingAlerts: Array.isArray(raw.upcomingAlerts) ? raw.upcomingAlerts : [],
     log: Array.isArray(raw.log) ? raw.log : [],
+    messages: Array.isArray(raw.messages) ? raw.messages : [],
     stats: raw.stats ?? {
       actionsPlayed: 0,
       cascadesTriggered: 0,
@@ -77,9 +79,18 @@ export function getLocalPlayerId(roomCode: string): string | null {
   return window.localStorage.getItem(`${LOCAL_PLAYER_PREFIX}${roomCode.toUpperCase()}`);
 }
 
+export interface CreateRoomOptions {
+  mode?: GameMode;
+  storyLevel?: number;
+  difficulty?: DifficultyId;
+  autoStart?: boolean;
+  uid?: string;
+}
+
 export async function createRoom(
   hostName: string,
-  theme: ThemeId
+  theme: ThemeId,
+  options?: CreateRoomOptions
 ): Promise<{ room: RoomState; playerId: string }> {
   const db = getRealtimeDb();
   let code = generateRoomCode(Date.now());
@@ -91,14 +102,16 @@ export async function createRoom(
       if (!snap.exists()) break;
       code = generateRoomCode(Date.now() + attempt * 997);
     }
-    const { room, playerId } = createInitialRoom(code, hostName, theme, Date.now());
+    const { room: initial, playerId } = createInitialRoom(code, hostName, theme, Date.now(), options);
+    const room = options?.autoStart ? startGame(initial, Date.now()) : initial;
     await set(ref(db, `rooms/${code}`), room);
     saveLocalPlayerId(code, playerId);
     return { room, playerId };
   }
 
   // Local fallback mode
-  const { room, playerId } = createInitialRoom(code, hostName, theme, Date.now());
+  const { room: initial, playerId } = createInitialRoom(code, hostName, theme, Date.now(), options);
+  const room = options?.autoStart ? startGame(initial, Date.now()) : initial;
   setLocalRoom(room);
   saveLocalPlayerId(code, playerId);
   return { room, playerId };

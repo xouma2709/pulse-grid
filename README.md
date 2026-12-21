@@ -35,9 +35,13 @@ Ouvrez `http://localhost:3000`. Sans variables Firebase, le jeu bascule automati
 2. Dans le menu de gauche, ouvrez **Créer → Realtime Database**, puis cliquez sur **Créer une base de données**.
 3. Choisissez la région la plus proche (ex. **Belgium (`europe-west1`)**) et démarrez en **mode verrouillé**.
 4. Ouvrez l'onglet **Règles** de Realtime Database, copiez le contenu du fichier [`database.rules.json`](./database.rules.json) de ce dépôt, puis cliquez sur **Publier**.
-   - Ces règles interdisent la lecture/écriture globale et n'autorisent l'accès qu'aux salons identifiés par un code valide de 4 caractères (`/rooms/{roomCode}`), avec validation de structure et limite à 4 joueurs.
-5. Revenez dans **Paramètres du projet** (icône engrenage en haut à gauche) → section **Vos applications** → cliquez sur l'icône **Web (`</>`)** pour enregistrer l'application.
-6. Notez les 5 valeurs affichées dans `firebaseConfig` :
+   - Ces règles sécurisent les salons (`/rooms/{roomCode}`) ainsi que les profils, codes amis, demandes d'amis et invitations (`/users`, `/friendCodes`, `/friendRequests`, `/invites`).
+5. **Activer la connexion Google (pour les amis & la sauvegarde Histoire)** :
+   - Dans le menu de gauche : **Créer → Authentication → Commencer**.
+   - Onglet **Sign-in method** → cliquez sur **Google** → activez-le → choisissez votre e-mail d'assistance → **Enregistrer**.
+   - Onglet **Settings (Paramètres) → Domaines autorisés** → ajoutez votre domaine Vercel (ex. `votre-app.vercel.app`).
+6. Revenez dans **Paramètres du projet** (icône engrenage en haut à gauche) → section **Vos applications** → cliquez sur l'icône **Web (`</>`)** pour enregistrer l'application.
+7. Notez les 5 valeurs affichées dans `firebaseConfig` :
    - `apiKey`
    - `authDomain`
    - `databaseURL` *(visible aussi en haut de l'onglet Données de Realtime Database, ex. `https://pulse-grid-default-rtdb.europe-west1.firebasedatabase.app`)*
