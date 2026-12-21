@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".read": false,
+      ".write": false,
+      "$roomCode": {
+        ".read": "$roomCode.matches(/^[A-Z0-9]{4}$/)",
+        ".write": "$roomCode.matches(/^[A-Z0-9]{4}$/)",
+        ".validate": "newData.hasChildren(['code', 'phase', 'mode', 'difficulty', 'theme', 'players', 'updatedAt']) && newData.child('code').val() === $roomCode && newData.child('phase').val().matches(/^(lobby|playing|won|lost)$/) && newData.child('mode').val().matches(/^(arcade|story)$/) && newData.child('difficulty').val().matches(/^(easy|medium|hard)$/) && newData.child('theme').val().matches(/^(network|cyber|weather|metro)$/) && newData.child('updatedAt').isNumber()",
+        "players": {
+          "$playerIndex": {
+            ".validate": "$playerIndex.matches(/^[0-3]$/) && newData.hasChildren(['id', 'name', 'color', 'nodeId']) && newData.child('name').isString() && newData.child('name').val().length <= 24"
+          }
+        }
+      }
+    }
+  }
+}
